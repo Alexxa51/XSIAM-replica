@@ -1,0 +1,75 @@
+
+import { useState } from "react";
+
+import Sidebar from "./components/Sidebar";
+import Topbar from "./components/Topbar";
+import Dashboard from "./pages/Dashboard";
+import Incidents from "./pages/Incidents";
+import IncidentDetails from "./pages/IncidentDetails";
+import Endpoints from "./pages/Endpoints";
+
+import "./index.css";
+
+export default function App() {
+  const [activePage, setActivePage] = useState("Overview");
+  const [selectedIncident, setSelectedIncident] = useState(null);
+
+  function handleSelectIncident(incident) {
+    setSelectedIncident(incident);
+    setActivePage("Incident Details");
+  }
+
+  function handleNavigate(page) {
+    setSelectedIncident(null);
+    setActivePage(page);
+  }
+
+  return (
+    <div className="app-shell">
+      <Sidebar
+        activePage={activePage}
+        setActivePage={handleNavigate}
+      />
+
+      <main className="main-area">
+        <Topbar activePage={activePage} />
+
+        <div className="page-container">
+          {activePage === "Overview" && (
+            <Dashboard onSelectIncident={handleSelectIncident} />
+          )}
+
+          {activePage === "Incidents" && (
+            <Incidents onSelectIncident={handleSelectIncident} />
+          )}
+
+          {activePage === "Incident Details" && selectedIncident && (
+            <IncidentDetails
+              key={selectedIncident.id}
+              incident={selectedIncident}
+              onBack={() => handleNavigate("Incidents")}
+            />
+          )}
+
+          {activePage === "Endpoints" && (
+            <Endpoints />
+          )}
+
+          {activePage !== "Overview" &&
+            activePage !== "Incidents" &&
+            activePage !== "Endpoints" &&
+            activePage !== "Incident Details" && (
+              <div className="placeholder-page">
+                <span className="eyebrow">CYBERLAB MODULE</span>
+                <h1>{activePage}</h1>
+                <p>
+                  This module will be implemented in a future
+                  development phase.
+                </p>
+              </div>
+            )}
+        </div>
+      </main>
+    </div>
+  );
+}

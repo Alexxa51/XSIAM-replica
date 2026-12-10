@@ -1,0 +1,130 @@
+
+export const dashboardStats = [
+  {
+    title: "Active Incidents",
+    value: "12",
+    change: "+3 today",
+    status: "danger",
+    icon: "shield-alert",
+  },
+  {
+    title: "Open Alerts",
+    value: "248",
+    change: "18 require review",
+    status: "warning",
+    icon: "bell",
+  },
+  {
+    title: "Protected Endpoints",
+    value: "1,284",
+    change: "98.7% coverage",
+    status: "success",
+    icon: "monitor",
+  },
+  {
+    title: "Critical Threats",
+    value: "04",
+    change: "2 detected today",
+    status: "danger",
+    icon: "siren",
+  },
+];
+
+export const threatActivity = [
+  { time: "00:00", critical: 2, high: 5, medium: 12 },
+  { time: "02:00", critical: 1, high: 7, medium: 9 },
+  { time: "04:00", critical: 3, high: 4, medium: 15 },
+  { time: "06:00", critical: 1, high: 9, medium: 11 },
+  { time: "08:00", critical: 5, high: 12, medium: 18 },
+  { time: "10:00", critical: 3, high: 8, medium: 14 },
+  { time: "12:00", critical: 2, high: 11, medium: 20 },
+  { time: "14:00", critical: 4, high: 9, medium: 16 },
+  { time: "16:00", critical: 2, high: 6, medium: 13 },
+  { time: "18:00", critical: 3, high: 10, medium: 17 },
+  { time: "20:00", critical: 1, high: 7, medium: 12 },
+  { time: "22:00", critical: 2, high: 5, medium: 10 },
+];
+
+export const incidents = [
+  {
+    id: "INC-2026-001",
+    name: "Suspicious PowerShell Execution",
+    host: "WORKSTATION-04",
+    user: "employee01",
+    severity: "Critical",
+    status: "Under Investigation",
+    time: "09:42:18",
+    technique: "T1059.001",
+  },
+  {
+    id: "INC-2026-002",
+    name: "Multiple Failed Login Attempts",
+    host: "SERVER-02",
+    user: "admin",
+    severity: "High",
+    status: "New",
+    time: "09:35:42",
+    technique: "T1110",
+  },
+  {
+    id: "INC-2026-003",
+    name: "Unusual Outbound Connection",
+    host: "WORKSTATION-11",
+    user: "employee05",
+    severity: "Medium",
+    status: "Under Investigation",
+    time: "09:21:09",
+    technique: "T1071",
+  },
+  {
+    id: "INC-2026-004",
+    name: "Potential Credential Access",
+    host: "SERVER-05",
+    user: "svc_backup",
+    severity: "Critical",
+    status: "New",
+    time: "09:12:33",
+    technique: "T1003",
+  },
+  {
+    id: "INC-2026-005",
+    name: "Suspicious Scheduled Task",
+    host: "WORKSTATION-08",
+    user: "employee03",
+    severity: "Low",
+    status: "Resolved",
+    time: "08:54:11",
+    technique: "T1053",
+  },
+];
+
+export const recentActivity = [
+  {
+    id: 1,
+    title: "Critical incident detected",
+    description: "Suspicious PowerShell execution on WORKSTATION-04",
+    time: "2 minutes ago",
+    severity: "danger",
+  },
+  {
+    id: 2,
+    title: "New alert generated",
+    description: "Multiple failed authentication attempts",
+    time: "8 minutes ago",
+    severity: "warning",
+  },
+  {
+    id: 3,
+    title: "Endpoint telemetry received",
+    description: "WORKSTATION-11 sent new activity events",
+    time: "14 minutes ago",
+    severity: "info",
+  },
+  {
+    id: 4,
+    title: "Incident resolved",
+    description: "Suspicious scheduled task investigation completed",
+    time: "26 minutes ago",
+    severity: "success",
+  },
+];
