@@ -2252,3 +2252,143 @@ select:focus-visible {
         padding: 17px 19px;
     }
 }
+
+
+/* Endpoint Filters */
+
+.endpoint-filters {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.endpoint-filters input,
+.endpoint-filters select {
+    background: #111827;
+    border: 1px solid #263449;
+    border-radius: 6px;
+    color: #e2e8f0;
+    padding: 11px 14px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s ease;
+}
+
+.endpoint-filters input {
+    flex: 1;
+    min-width: 200px;
+}
+
+.endpoint-filters select {
+    min-width: 155px;
+    cursor: pointer;
+}
+
+.endpoint-filters input:focus,
+.endpoint-filters select:focus {
+    border-color: #3b82f6;
+}
+
+.endpoint-filters input::placeholder {
+    color: #64748b;
+}
+
+.endpoint-filters select option {
+    background: #111827;
+    color: #e2e8f0;
+}
+
+@media (max-width: 768px) {
+    .endpoint-filters {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .endpoint-filters input,
+    .endpoint-filters select {
+        width: 100%;
+    }
+}
+
+
+/* Endpoint Details Page */
+
+.endpoint-details-page {
+    padding-bottom: 30px;
+}
+
+.back-button {
+    background: transparent;
+    border: 1px solid #263449;
+    color: #94a3b8;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    margin-bottom: 18px;
+    transition: all 0.2s ease;
+}
+
+.back-button:hover {
+    color: #60a5fa;
+    border-color: #3b82f6;
+    background: rgba(59, 130, 246, 0.08);
+}
+
+.endpoint-details-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 25px;
+}
+
+.endpoint-detail-card {
+    background: #111827;
+    border: 1px solid #263449;
+    border-radius: 10px;
+    padding: 22px;
+    min-height: 110px;
+    transition: border-color 0.2s ease;
+}
+
+.endpoint-detail-card:hover {
+    border-color: #3b82f6;
+}
+
+.endpoint-detail-card span {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.endpoint-detail-card h3 {
+    color: #e2e8f0;
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.clickable-endpoint-row {
+    cursor: pointer;
+}
+
+.clickable-endpoint-row:hover {
+    background: rgba(59, 130, 246, 0.08);
+}
+
+@media (max-width: 1000px) {
+    .endpoint-details-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .endpoint-details-grid {
+        grid-template-columns: 1fr;
+    }
+}

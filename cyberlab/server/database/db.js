@@ -108,6 +108,30 @@ if (!endpointColumns.some(column => column.name === "logged_in_user")) {
   `);
 }
 
+const updatedEndpointColumns = db.prepare(
+  "PRAGMA table_info(endpoints)"
+).all();
+
+if (!updatedEndpointColumns.some(column => column.name === "pre_isolation_status")) {
+  db.exec(`
+    ALTER TABLE endpoints
+    ADD COLUMN pre_isolation_status TEXT
+  `);
+}
+
+// Add event_data to existing telemetry_events tables
+const telemetryColumns = db.prepare(
+  "PRAGMA table_info(telemetry_events)"
+).all();
+
+if (!telemetryColumns.some(column => column.name === "event_data")) {
+  db.exec(`
+        ALTER TABLE telemetry_events
+        ADD COLUMN event_data TEXT NOT NULL DEFAULT '{}'
+    `);
+}
+
+
 console.log("CyberLab database initialized.");
 
 export default db;

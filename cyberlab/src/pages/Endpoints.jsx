@@ -1,10 +1,26 @@
-
 import { useEffect, useState } from "react";
+import EndpointDetails from "./EndpointDetails";
 
 function Endpoints() {
     const [endpoints, setEndpoints] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [searchTerm, setSearchTerm] = useState("");
+    const [statusFilter, setStatusFilter] = useState("All");
+    const [riskFilter, setRiskFilter] = useState("All");
+    const [selectedEndpoint, setSelectedEndpoint] = useState(null);
+
+    function handleEndpointUpdated(updatedEndpoint) {
+        setSelectedEndpoint(updatedEndpoint);
+
+        setEndpoints(previousEndpoints =>
+            previousEndpoints.map(endpoint =>
+                endpoint.id === updatedEndpoint.id
+                    ? updatedEndpoint
+                    : endpoint
+            )
+        );
+    }
 
     useEffect(() => {
         async function fetchEndpoints() {
@@ -32,6 +48,37 @@ function Endpoints() {
 
         fetchEndpoints();
     }, []);
+
+    // Filter endpoints
+    const filteredEndpoints = endpoints.filter(endpoint => {
+
+        const search = searchTerm.toLowerCase();
+
+        const matchesSearch =
+            endpoint.hostname?.toLowerCase().includes(search) ||
+            endpoint.ip_address?.toLowerCase().includes(search) ||
+            endpoint.logged_in_user?.toLowerCase().includes(search);
+
+        const matchesStatus =
+            statusFilter === "All" ||
+            endpoint.status === statusFilter;
+
+        const matchesRisk =
+            riskFilter === "All" ||
+            endpoint.risk_level === riskFilter;
+
+        return matchesSearch && matchesStatus && matchesRisk;
+    });
+
+    if (selectedEndpoint) {
+        return (
+            <EndpointDetails
+                endpoint={selectedEndpoint}
+                onBack={() => setSelectedEndpoint(null)}
+                onEndpointUpdated={handleEndpointUpdated}
+            />
+        );
+    }
 
     if (loading) {
         return <div>Loading endpoints...</div>;
@@ -73,6 +120,36 @@ function Endpoints() {
                 </div>
             </div>
 
+
+            <div className="endpoint-filters">
+                <input
+                    type="text"
+                    placeholder="Search hostname, IP address or user..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
+
+                <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                    <option value="All">All Statuses</option>
+                    <option value="Online">Online</option>
+                    <option value="Offline">Offline</option>
+                </select>
+
+                <select
+                    value={riskFilter}
+                    onChange={(e) => setRiskFilter(e.target.value)}
+                >
+                    <option value="All">All Risk Levels</option>
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                </select>
+            </div>
+
             <div className="endpoint-table-container">
                 <table className="endpoint-table">
                     <thead>
@@ -87,13 +164,22 @@ function Endpoints() {
                     </thead>
 
                     <tbody>
-                        {endpoints.length === 0 ? (
+                        {filteredEndpoints.length === 0 ? (
                             <tr>
-                                <td colSpan="6">No endpoints registered.</td>
+                                <td colSpan="6">
+                                    {endpoints.length === 0
+                                        ? "No endpoints registered."
+                                        : "No endpoints match your search or filters."
+                                    }
+                                </td>
                             </tr>
                         ) : (
-                            endpoints.map(endpoint => (
-                                <tr key={endpoint.id}>
+                            filteredEndpoints.map(endpoint => (
+                                <tr
+                                    key={endpoint.id}
+                                    onClick={() => setSelectedEndpoint(endpoint)}
+                                    className="clickable-endpoint-row"
+                                >
                                     <td>{endpoint.hostname}</td>
                                     <td>{endpoint.ip_address}</td>
                                     <td>{endpoint.operating_system}</td>

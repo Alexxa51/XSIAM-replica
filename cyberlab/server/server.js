@@ -78,6 +78,123 @@ app.get("/api/endpoints", (req, res) => {
     }
 });
 
+
+// Isolate or release an endpoint
+app.patch("/api/endpoints/:id/isolation", (req, res) => {
+    try {
+        const { id } = req.params;
+        const { action } = req.body;
+
+        // Validate action
+        if (!["isolate", "release"].includes(action)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid isolation action."
+            });
+        }
+
+        // Check whether endpoint exists
+        const endpoint = db.prepare(`
+            SELECT * FROM endpoints WHERE id = ?
+        `).get(id);
+
+        if (!endpoint) {
+            return res.status(404).json({
+                success: false,
+                message: "Endpoint not found."
+            });
+        }
+
+        // Prevent duplicate actions
+        if (action === "isolate" && endpoint.status === "Isolated") {
+            return res.status(400).json({
+                success: false,
+                message: "Endpoint is already isolated."
+            });
+        }
+
+        if (action === "release" && endpoint.status !== "Isolated") {
+            return res.status(400).json({
+                success: false,
+                message: "Endpoint is not isolated."
+            });
+        }
+
+        const newStatus =
+            action === "isolate"
+                ? "Isolated"
+                : (endpoint.pre_isolation_status || "Online");
+
+        const previousStatus = endpoint.status;
+
+        // Update endpoint and record telemetry atomically
+        const updateEndpoint = db.transaction(() => {
+
+            if (action === "isolate") {
+                db.prepare(`
+                    UPDATE endpoints
+                    SET status = ?, pre_isolation_status = ?
+                    WHERE id = ?
+                `).run("Isolated", previousStatus, id);
+            } else {
+                db.prepare(`
+                    UPDATE endpoints
+                    SET status = ?, pre_isolation_status = NULL
+                    WHERE id = ?
+                `).run(newStatus, id);
+            }
+
+            db.prepare(`
+                INSERT INTO telemetry_events (
+                    endpoint_id,
+                    event_type,
+                    category,
+                    severity,
+                    event_time,
+                    event_data
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+            `).run(
+                id,
+                action === "isolate"
+                    ? "Endpoint Isolated"
+                    : "Endpoint Released",
+                "Endpoint Security",
+                "Informational",
+                new Date().toISOString(),
+                JSON.stringify({
+                    hostname: endpoint.hostname,
+                    previousStatus,
+                    newStatus
+                })
+            );
+        });
+
+        updateEndpoint();
+
+        // Retrieve updated endpoint
+        const updatedEndpoint = db.prepare(`
+            SELECT * FROM endpoints WHERE id = ?
+        `).get(id);
+
+        res.json({
+            success: true,
+            message: action === "isolate"
+                ? "Endpoint isolated successfully."
+                : "Endpoint released successfully.",
+            endpoint: updatedEndpoint
+        });
+
+    } catch (error) {
+        console.error("Endpoint isolation error:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to update endpoint isolation status."
+        });
+    }
+});
+
 // Get investigation notes for an incident
 app.get("/api/incidents/:id/notes", (req, res) => {
     try {
@@ -416,70 +533,70 @@ app.patch("/api/incidents/:id/assignment", (req, res) => {
 
 // Update incident verdict
 app.patch("/api/incidents/:id/verdict", (req, res) => {
-  try {
-    const { id } = req.params;
-    const { verdict, verdictReason } = req.body;
+    try {
+        const { id } = req.params;
+        const { verdict, verdictReason } = req.body;
 
-    // Validate verdict
-    if (typeof verdict !== "string" || !verdict.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "A verdict is required.",
-      });
-    }
+        // Validate verdict
+        if (typeof verdict !== "string" || !verdict.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "A verdict is required.",
+            });
+        }
 
-    if (
-      verdictReason !== undefined &&
-      typeof verdictReason !== "string"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid verdict justification.",
-      });
-    }
+        if (
+            verdictReason !== undefined &&
+            typeof verdictReason !== "string"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid verdict justification.",
+            });
+        }
 
-    // Check whether incident exists
-    const incident = db.prepare(`
+        // Check whether incident exists
+        const incident = db.prepare(`
       SELECT id FROM incidents WHERE id = ?
     `).get(id);
 
-    if (!incident) {
-      return res.status(404).json({
-        success: false,
-        message: "Incident not found.",
-      });
-    }
+        if (!incident) {
+            return res.status(404).json({
+                success: false,
+                message: "Incident not found.",
+            });
+        }
 
-    // Update verdict
-    db.prepare(`
+        // Update verdict
+        db.prepare(`
       UPDATE incidents
       SET verdict = ?, verdict_reason = ?
       WHERE id = ?
     `).run(
-      verdict.trim(),
-      verdictReason?.trim() || null,
-      id
-    );
+            verdict.trim(),
+            verdictReason?.trim() || null,
+            id
+        );
 
-    // Retrieve updated incident
-    const updatedIncident = db.prepare(`
+        // Retrieve updated incident
+        const updatedIncident = db.prepare(`
       SELECT * FROM incidents WHERE id = ?
     `).get(id);
 
-    res.json({
-      success: true,
-      message: "Incident verdict updated successfully.",
-      incident: updatedIncident,
-    });
+        res.json({
+            success: true,
+            message: "Incident verdict updated successfully.",
+            incident: updatedIncident,
+        });
 
-  } catch (error) {
-    console.error("Error updating incident verdict:", error);
+    } catch (error) {
+        console.error("Error updating incident verdict:", error);
 
-    res.status(500).json({
-      success: false,
-      message: "Failed to update incident verdict.",
-    });
-  }
+        res.status(500).json({
+            success: false,
+            message: "Failed to update incident verdict.",
+        });
+    }
 });
 
 // Start server
