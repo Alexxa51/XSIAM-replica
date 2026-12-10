@@ -1,4 +1,4 @@
-CyberLab — SOC Operations Simulator
+                                          ◈◈◈  CyberLab — SOC Operations Simulator  ◈◈◈
 
 CyberLab is a personal cybersecurity portfolio project focused on simulating a Security Operations Center (SOC) environment inspired by modern security platforms such as Palo Alto Networks Cortex XSIAM.
 
@@ -8,7 +8,7 @@ This project is being developed as a hands-on learning experience to strengthen 
 
 Work in Progress: CyberLab is still heavily under construction. Features, functionality, architecture, and UI are actively evolving. The current version represents an early development stage, not a finished or production-ready security platform.
 
-Project Goals
+           ◈ Project Goals
 
 The long-term objective is to create a functional SOC simulation environment that demonstrates concepts and workflows commonly used by security analysts, including:
 
@@ -24,61 +24,45 @@ Threat Intelligence: Exploring attack techniques and mapping suspicious activity
 
 SOC Workflows: Simulating analyst activities and investigation processes in a structured environment.
 
-Technology Stack
+           ◈ Technology Stack
 
-Component
+  Component       |        Technology
 
-Technology
+  Frontend        |        React
 
-Frontend
+  Build Tool      |        Vite
 
-React
+  Backend         |        Node.js
 
-Build Tool
+  API             |        Express.js
 
-Vite
+  Database        |        SQLite
 
-Backend
+  Database Driver |        better-sqlite3
 
-Node.js
+  Version Control |        Git & GitHub
 
-API
-
-Express.js
-
-Database
-
-SQLite
-
-Database Driver
-
-better-sqlite3
-
-Version Control
-
-Git & GitHub
-
-Development Status
+           ◈ Development Status
 
 CyberLab is an ongoing project, and development is progressing incrementally.
 
 Planned areas of development include:
 
-Expanded alert management and investigation capabilities.
+    Expanded alert management and investigation capabilities.
 
-More realistic simulated security events.
+    More realistic simulated security events.
 
-MITRE ATT&CK technique integration.
+    MITRE ATT&CK technique integration.
 
-Threat detection and attack simulation scenarios.
+    Threat detection and attack simulation scenarios.
 
-Improved endpoint monitoring and risk assessment.
+    Improved endpoint monitoring and risk assessment.
 
-Additional backend functionality and data persistence.
+    Additional backend functionality and data persistence.
 
-UI/UX improvements and more advanced SOC workflows.
+    UI/UX improvements and more advanced SOC workflows.
 
-Project Philosophy
+           ◈ Project Philosophy
 
 CyberLab is not intended to replicate a commercial security platform or replace an enterprise SIEM/XDR solution.
 
@@ -86,7 +70,7 @@ Instead, it is an educational simulation designed to explore how SOC environment
 
 The project is independently developed and is not affiliated with or endorsed by Palo Alto Networks.
 
-Disclaimer
+           ◈ Disclaimer
 
 All incidents, endpoints, alerts, and investigation data are simulated. CyberLab is intended for educational and portfolio purposes only.
 
