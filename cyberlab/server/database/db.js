@@ -88,6 +88,58 @@ ON DELETE SET NULL
 );
 
 
+CREATE TABLE IF NOT EXISTS network_connections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+    endpoint_id TEXT,
+
+    source_ip TEXT NOT NULL,
+    source_port INTEGER,
+
+    destination_ip TEXT NOT NULL,
+    destination_port INTEGER,
+
+    protocol TEXT NOT NULL
+        CHECK (protocol IN ('TCP', 'UDP', 'ICMP', 'DNS', 'HTTP', 'HTTPS')),
+
+    direction TEXT NOT NULL DEFAULT 'Outbound'
+        CHECK (direction IN ('Inbound', 'Outbound', 'Internal')),
+
+    action TEXT NOT NULL DEFAULT 'Allowed'
+        CHECK (action IN ('Allowed', 'Blocked')),
+
+    severity TEXT NOT NULL DEFAULT 'Informational'
+        CHECK (severity IN ('Critical', 'High', 'Medium', 'Low', 'Informational')),
+
+    bytes_sent INTEGER DEFAULT 0,
+    bytes_received INTEGER DEFAULT 0,
+
+    process_name TEXT,
+    domain TEXT,
+
+    event_time TEXT NOT NULL,
+
+    source TEXT DEFAULT 'CyberLab Simulator',
+
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (endpoint_id)
+        REFERENCES endpoints(id)
+        ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_network_event_time
+ON network_connections(event_time);
+
+CREATE INDEX IF NOT EXISTS idx_network_endpoint
+ON network_connections(endpoint_id);
+
+CREATE INDEX IF NOT EXISTS idx_network_protocol
+ON network_connections(protocol);
+
+CREATE INDEX IF NOT EXISTS idx_network_action
+ON network_connections(action);
+
 CREATE TABLE IF NOT EXISTS alerts (
 
     id TEXT PRIMARY KEY,

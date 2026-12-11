@@ -869,6 +869,567 @@ app.patch("/api/alerts/:id/assign", (req, res) => {
 });
 
 
+// Get network activity
+app.get("/api/network-activity", (req, res) => {
+    try {
+        const {
+            search,
+            protocol,
+            action,
+            severity,
+            endpoint_id,
+            from,
+            to,
+            page = 1,
+            limit = 50
+        } = req.query;
+
+        const conditions = [];
+        const params = [];
+
+        if (search) {
+            conditions.push(`(
+                nc.source_ip LIKE ?
+                OR nc.destination_ip LIKE ?
+                OR nc.domain LIKE ?
+                OR nc.process_name LIKE ?
+            )`);
+
+            const term = `%${search}%`;
+            params.push(term, term, term, term);
+        }
+
+        if (protocol) {
+            conditions.push("nc.protocol = ?");
+            params.push(protocol);
+        }
+
+        if (action) {
+            conditions.push("nc.action = ?");
+            params.push(action);
+        }
+
+        if (severity) {
+            conditions.push("nc.severity = ?");
+            params.push(severity);
+        }
+
+        if (endpoint_id) {
+            conditions.push("nc.endpoint_id = ?");
+            params.push(endpoint_id);
+        }
+
+        if (from) {
+            conditions.push("nc.event_time >= ?");
+            params.push(from);
+        }
+
+        if (to) {
+            conditions.push("nc.event_time <= ?");
+            params.push(to);
+        }
+
+        const where = conditions.length
+            ? `WHERE ${conditions.join(" AND ")}`
+            : "";
+
+        const currentPage = Math.max(1, parseInt(page, 10) || 1);
+        const pageLimit = Math.min(
+            100,
+            Math.max(1, parseInt(limit, 10) || 50)
+        );
+
+        const offset = (currentPage - 1) * pageLimit;
+
+        const connections = db.prepare(`
+            SELECT
+                nc.*,
+                e.hostname
+            FROM network_connections nc
+            LEFT JOIN endpoints e
+                ON nc.endpoint_id = e.id
+            ${where}
+            ORDER BY nc.event_time DESC
+            LIMIT ? OFFSET ?
+        `).all(...params, pageLimit, offset);
+
+        const stats = db.prepare(`
+            SELECT
+                COUNT(*) AS totalConnections,
+
+                SUM(
+                    CASE WHEN action = 'Blocked'
+                    THEN 1 ELSE 0 END
+                ) AS blockedConnections,
+
+                COUNT(DISTINCT source_ip) AS uniqueSources,
+
+                COUNT(DISTINCT destination_ip) AS uniqueDestinations,
+
+                COALESCE(
+                    SUM(bytes_sent + bytes_received), 0
+                ) AS totalBytes
+
+            FROM network_connections nc
+            ${where}
+        `).get(...params);
+
+        const total = db.prepare(`
+            SELECT COUNT(*) AS total
+            FROM network_connections nc
+            ${where}
+        `).get(...params).total;
+
+        res.json({
+            success: true,
+            count: connections.length,
+            total,
+            page: currentPage,
+            limit: pageLimit,
+            pages: Math.ceil(total / pageLimit),
+            stats,
+            connections
+        });
+
+    } catch (error) {
+        console.error("Error fetching network activity:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch network activity."
+        });
+    }
+});
+
+// Record a network connection
+app.post("/api/network-activity", (req, res) => {
+    try {
+        const {
+            endpoint_id = null,
+            source_ip,
+            source_port = null,
+            destination_ip,
+            destination_port = null,
+            protocol,
+            direction = "Outbound",
+            action = "Allowed",
+            severity = "Informational",
+            bytes_sent = 0,
+            bytes_received = 0,
+            process_name = null,
+            domain = null,
+            event_time = new Date().toISOString()
+        } = req.body;
+
+        const allowedProtocols = [
+            "TCP", "UDP", "ICMP", "DNS", "HTTP", "HTTPS"
+        ];
+
+        const allowedDirections = [
+            "Inbound", "Outbound", "Internal"
+        ];
+
+        const allowedActions = ["Allowed", "Blocked"];
+
+        const allowedSeverities = [
+            "Critical", "High", "Medium", "Low", "Informational"
+        ];
+
+        if (!source_ip || !destination_ip || !protocol) {
+            return res.status(400).json({
+                success: false,
+                message: "Source IP, destination IP and protocol are required."
+            });
+        }
+
+        if (!allowedProtocols.includes(protocol)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid protocol."
+            });
+        }
+
+        if (!allowedDirections.includes(direction)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid traffic direction."
+            });
+        }
+
+        if (!allowedActions.includes(action)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid network action."
+            });
+        }
+
+        if (!allowedSeverities.includes(severity)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid severity."
+            });
+        }
+
+        if (
+            !Number.isInteger(bytes_sent) ||
+            bytes_sent < 0 ||
+            !Number.isInteger(bytes_received) ||
+            bytes_received < 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid traffic byte counts."
+            });
+        }
+
+        const result = db.prepare(`
+            INSERT INTO network_connections (
+                endpoint_id,
+                source_ip,
+                source_port,
+                destination_ip,
+                destination_port,
+                protocol,
+                direction,
+                action,
+                severity,
+                bytes_sent,
+                bytes_received,
+                process_name,
+                domain,
+                event_time
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+            endpoint_id,
+            source_ip,
+            source_port,
+            destination_ip,
+            destination_port,
+            protocol,
+            direction,
+            action,
+            severity,
+            bytes_sent,
+            bytes_received,
+            process_name,
+            domain,
+            event_time
+        );
+
+        const connection = db.prepare(`
+            SELECT * FROM network_connections
+            WHERE id = ?
+        `).get(result.lastInsertRowid);
+
+        res.status(201).json({
+            success: true,
+            message: "Network connection recorded successfully.",
+            connection
+        });
+
+    } catch (error) {
+        console.error("Error recording network connection:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to record network connection."
+        });
+    }
+});
+
+
+// Generate simulated network traffic
+app.post("/api/network-activity/simulate", (req, res) => {
+    try {
+        const requestedCount = Number(req.body?.count ?? 20);
+
+        if (
+            !Number.isInteger(requestedCount) ||
+            requestedCount < 1 ||
+            requestedCount > 50
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Count must be between 1 and 50."
+            });
+        }
+
+        // Reuse real endpoint IDs when available.
+        const endpoints = db.prepare(`
+            SELECT id FROM endpoints
+        `).all();
+
+        const endpointIds = endpoints.map(endpoint => endpoint.id);
+
+        // These are simulated scenarios, not real network observations.
+        const scenarios = [
+            {
+                source_ip: "192.168.10.101",
+                destination_ip: "198.51.100.10",
+                source_port: 51021,
+                destination_port: 443,
+                protocol: "HTTPS",
+                direction: "Outbound",
+                action: "Allowed",
+                severity: "Informational",
+                process_name: "chrome.exe",
+                domain: "updates.example.com",
+                bytes_sent: 1840,
+                bytes_received: 24560
+            },
+            {
+                source_ip: "192.168.10.102",
+                destination_ip: "192.0.2.53",
+                source_port: 52110,
+                destination_port: 53,
+                protocol: "DNS",
+                direction: "Outbound",
+                action: "Allowed",
+                severity: "Informational",
+                process_name: "svchost.exe",
+                domain: "example.com",
+                bytes_sent: 85,
+                bytes_received: 210
+            },
+            {
+                source_ip: "192.168.10.103",
+                destination_ip: "192.168.10.20",
+                source_port: 50234,
+                destination_port: 445,
+                protocol: "TCP",
+                direction: "Internal",
+                action: "Allowed",
+                severity: "Low",
+                process_name: "System",
+                domain: null,
+                bytes_sent: 12000,
+                bytes_received: 84000
+            },
+            {
+                source_ip: "192.168.10.104",
+                destination_ip: "198.51.100.25",
+                source_port: 53321,
+                destination_port: 3389,
+                protocol: "TCP",
+                direction: "Outbound",
+                action: "Blocked",
+                severity: "High",
+                process_name: "mstsc.exe",
+                domain: null,
+                bytes_sent: 320,
+                bytes_received: 0
+            },
+            {
+                source_ip: "192.168.10.101",
+                destination_ip: "203.0.113.45",
+                source_port: 54112,
+                destination_port: 22,
+                protocol: "TCP",
+                direction: "Outbound",
+                action: "Blocked",
+                severity: "High",
+                process_name: "ssh.exe",
+                domain: null,
+                bytes_sent: 450,
+                bytes_received: 0
+            },
+            {
+                source_ip: "192.168.10.105",
+                destination_ip: "203.0.113.80",
+                source_port: 55001,
+                destination_port: 80,
+                protocol: "HTTP",
+                direction: "Outbound",
+                action: "Allowed",
+                severity: "Low",
+                process_name: "msedge.exe",
+                domain: "www.example.net",
+                bytes_sent: 2100,
+                bytes_received: 12500
+            },
+            {
+                source_ip: "192.168.10.102",
+                destination_ip: "192.168.10.1",
+                source_port: 55120,
+                destination_port: 0,
+                protocol: "ICMP",
+                direction: "Internal",
+                action: "Allowed",
+                severity: "Informational",
+                process_name: "ping.exe",
+                domain: null,
+                bytes_sent: 64,
+                bytes_received: 64
+            },
+            {
+                source_ip: "192.168.10.103",
+                destination_ip: "203.0.113.90",
+                source_port: 56001,
+                destination_port: 4444,
+                protocol: "TCP",
+                direction: "Outbound",
+                action: "Blocked",
+                severity: "Critical",
+                process_name: "suspicious.exe",
+                domain: "unknown.example.org",
+                bytes_sent: 900,
+                bytes_received: 0
+            },
+            {
+                source_ip: "192.168.10.104",
+                destination_ip: "198.51.100.40",
+                source_port: 57001,
+                destination_port: 8443,
+                protocol: "TCP",
+                direction: "Outbound",
+                action: "Blocked",
+                severity: "Medium",
+                process_name: "powershell.exe",
+                domain: null,
+                bytes_sent: 1600,
+                bytes_received: 0
+            },
+            {
+                source_ip: "192.168.10.105",
+                destination_ip: "192.0.2.53",
+                source_port: 58001,
+                destination_port: 53,
+                protocol: "DNS",
+                direction: "Outbound",
+                action: "Allowed",
+                severity: "Informational",
+                process_name: "svchost.exe",
+                domain: "portal.example.org",
+                bytes_sent: 90,
+                bytes_received: 240
+            },
+            {
+                source_ip: "192.168.10.101",
+                destination_ip: "198.51.100.55",
+                source_port: 59001,
+                destination_port: 443,
+                protocol: "HTTPS",
+                direction: "Outbound",
+                action: "Allowed",
+                severity: "Informational",
+                process_name: "firefox.exe",
+                domain: "docs.example.com",
+                bytes_sent: 3200,
+                bytes_received: 48200
+            },
+            {
+                source_ip: "192.168.10.103",
+                destination_ip: "203.0.113.90",
+                source_port: 56002,
+                destination_port: 4444,
+                protocol: "TCP",
+                direction: "Outbound",
+                action: "Blocked",
+                severity: "Critical",
+                process_name: "suspicious.exe",
+                domain: "unknown.example.org",
+                bytes_sent: 920,
+                bytes_received: 0
+            }
+        ];
+
+        const insertConnection = db.prepare(`
+            INSERT INTO network_connections (
+                endpoint_id,
+                source_ip,
+                source_port,
+                destination_ip,
+                destination_port,
+                protocol,
+                direction,
+                action,
+                severity,
+                bytes_sent,
+                bytes_received,
+                process_name,
+                domain,
+                event_time,
+                source
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const generatedIds = [];
+
+        const generateBatch = db.transaction(() => {
+            for (let i = 0; i < requestedCount; i++) {
+                const scenario = scenarios[i % scenarios.length];
+
+                const endpointId = endpointIds.length
+                    ? endpointIds[i % endpointIds.length]
+                    : null;
+
+                // Spread simulated events across the last 24 hours.
+                const hoursAgo = Math.floor(Math.random() * 24);
+                const minutesAgo = Math.floor(Math.random() * 60);
+
+                const eventTime = new Date(
+                    Date.now() -
+                    hoursAgo * 60 * 60 * 1000 -
+                    minutesAgo * 60 * 1000
+                ).toISOString();
+
+                const sourcePort =
+                    scenario.source_port + Math.floor(Math.random() * 100);
+
+                const bytesSent = Math.max(
+                    0,
+                    scenario.bytes_sent + Math.floor(Math.random() * 500)
+                );
+
+                const bytesReceived = Math.max(
+                    0,
+                    scenario.bytes_received + Math.floor(Math.random() * 2000)
+                );
+
+                const result = insertConnection.run(
+                    endpointId,
+                    scenario.source_ip,
+                    sourcePort,
+                    scenario.destination_ip,
+                    scenario.destination_port,
+                    scenario.protocol,
+                    scenario.direction,
+                    scenario.action,
+                    scenario.severity,
+                    bytesSent,
+                    bytesReceived,
+                    scenario.process_name,
+                    scenario.domain,
+                    eventTime,
+                    "CyberLab Traffic Simulator"
+                );
+
+                generatedIds.push(result.lastInsertRowid);
+            }
+        });
+
+        generateBatch();
+
+        res.status(201).json({
+            success: true,
+            message: "Simulated network traffic generated successfully.",
+            generated: generatedIds.length,
+            connectionIds: generatedIds,
+            endpointAssociations: endpointIds.length
+        });
+
+    } catch (error) {
+        console.error("Error generating simulated traffic:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to generate simulated network traffic."
+        });
+    }
+});
+
 // Start server
 app.listen(PORT, () => {
     console.log(`CyberLab API running on http://localhost:${PORT}`);

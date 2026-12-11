@@ -8,6 +8,7 @@ import Incidents from "./pages/Incidents";
 import IncidentDetails from "./pages/IncidentDetails";
 import Endpoints from "./pages/Endpoints";
 import Alerts from "./pages/Alerts";
+import NetworkActivity from "./pages/NetworkActivity";
 
 import "./index.css";
 
@@ -59,11 +60,15 @@ export default function App() {
           {activePage === "Alerts" && (
             <Alerts />
           )}
+          {activePage === "Network Activity" && (
+            <NetworkActivity />
+          )}
 
           {activePage !== "Overview" &&
             activePage !== "Incidents" &&
             activePage !== "Endpoints" &&
             activePage !== "Alerts" &&
+            activePage !== "Network Activity" &&
             activePage !== "Incident Details" && (
               <div className="placeholder-page">
                 <span className="eyebrow">CYBERLAB MODULE</span>
