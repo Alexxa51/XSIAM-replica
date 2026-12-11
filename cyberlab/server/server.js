@@ -1794,6 +1794,330 @@ app.get("/api/causality", (req, res) => {
     }
 });
 
+
+const XQL_DATASETS = {
+    alerts: [
+        "id", "title", "description", "category", "severity",
+        "status", "source", "endpoint_id", "telemetry_event_id",
+        "technique", "assigned_analyst", "detected_at",
+        "created_at", "updated_at", "resolved_at"
+    ],
+    endpoints: [
+        "id", "hostname", "ip_address", "operating_system",
+        "logged_in_user", "status", "risk_level", "last_seen",
+        "created_at", "pre_isolation_status"
+    ],
+    incidents: [
+        "id", "name", "host", "username", "severity", "status",
+        "time", "technique", "assigned_analyst", "verdict",
+        "verdict_reason", "created_at"
+    ],
+    telemetry_events: [
+        "id", "endpoint_id", "event_type", "category",
+        "severity", "source", "event_time", "event_data",
+        "created_at"
+    ],
+    network_connections: [
+        "id", "endpoint_id", "source_ip", "source_port",
+        "destination_ip", "destination_port", "protocol",
+        "direction", "action", "severity", "bytes_sent",
+        "bytes_received", "process_name", "domain",
+        "event_time", "source", "created_at"
+    ]
+};
+
+// Execute a controlled XQL-inspired query
+app.post("/api/xql/query", (req, res) => {
+    const startedAt = performance.now();
+
+    try {
+        const { query } = req.body;
+
+        if (typeof query !== "string" || !query.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "A query is required."
+            });
+        }
+
+        if (query.length > 5000) {
+            return res.status(400).json({
+                success: false,
+                message: "Query is too long. Maximum length is 5000 characters."
+            });
+        }
+
+        const lines = query
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .filter(line => line && !line.startsWith("//"))
+            .map(line => line.startsWith("|")
+                ? line.slice(1).trim()
+                : line
+            );
+
+        if (!lines.length) {
+            return res.status(400).json({
+                success: false,
+                message: "The query is empty."
+            });
+        }
+
+        let dataset = null;
+        let selectedFields = null;
+        let sortField = null;
+        let sortDirection = "DESC";
+        let rowLimit = 100;
+
+        const filters = [];
+        const parameters = [];
+
+        function parseValue(rawValue) {
+            const value = rawValue.trim();
+
+            if (
+                (value.startsWith('"') && value.endsWith('"')) ||
+                (value.startsWith("'") && value.endsWith("'"))
+            ) {
+                return value.slice(1, -1);
+            }
+
+            if (value.toLowerCase() === "null") {
+                return null;
+            }
+
+            if (value.toLowerCase() === "true") {
+                return 1;
+            }
+
+            if (value.toLowerCase() === "false") {
+                return 0;
+            }
+
+            if (/^-?\d+(\.\d+)?$/.test(value)) {
+                return Number(value);
+            }
+
+            if (/^[a-zA-Z0-9_.-]+$/.test(value)) {
+                return value;
+            }
+
+            throw new Error(
+                `Invalid filter value: ${value}`
+            );
+        }
+
+        for (const line of lines) {
+            const datasetMatch = line.match(
+                /^dataset\s*=?\s*([a-zA-Z_]+)$/i
+            );
+
+            if (datasetMatch) {
+                if (dataset) {
+                    throw new Error(
+                        "Only one dataset can be queried at a time."
+                    );
+                }
+
+                const requestedDataset =
+                    datasetMatch[1].toLowerCase();
+
+                if (!XQL_DATASETS[requestedDataset]) {
+                    throw new Error(
+                        `Unknown dataset: ${requestedDataset}`
+                    );
+                }
+
+                dataset = requestedDataset;
+                continue;
+            }
+
+            const filterMatch = line.match(
+                /^filter\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+(contains|>=|<=|!=|=|>|<)\s+(.+)$/i
+            );
+
+            if (filterMatch) {
+                if (!dataset) {
+                    throw new Error(
+                        "Declare a dataset before using filter."
+                    );
+                }
+
+                const field = filterMatch[1];
+                const operator = filterMatch[2].toLowerCase();
+                const value = parseValue(filterMatch[3]);
+
+                if (!XQL_DATASETS[dataset].includes(field)) {
+                    throw new Error(
+                        `Unknown field "${field}" in ${dataset}.`
+                    );
+                }
+
+                if (operator === "contains") {
+                    if (value === null) {
+                        throw new Error(
+                            "The contains operator requires a text value."
+                        );
+                    }
+
+                    filters.push(
+                        `CAST(${field} AS TEXT) LIKE ? ESCAPE '\\'`
+                    );
+
+                    const escapedValue = String(value)
+                        .replace(/\\/g, "\\\\")
+                        .replace(/%/g, "\\%")
+                        .replace(/_/g, "\\_");
+
+                    parameters.push(`%${escapedValue}%`);
+                } else if (value === null) {
+                    if (operator !== "=" && operator !== "!=") {
+                        throw new Error(
+                            "NULL supports only = and != comparisons."
+                        );
+                    }
+
+                    filters.push(
+                        `${field} IS ${operator === "!=" ? "NOT " : ""}NULL`
+                    );
+                } else {
+                    filters.push(`${field} ${operator} ?`);
+                    parameters.push(value);
+                }
+
+                continue;
+            }
+
+            const fieldsMatch = line.match(
+                /^fields\s+(.+)$/i
+            );
+
+            if (fieldsMatch) {
+                if (!dataset) {
+                    throw new Error(
+                        "Declare a dataset before selecting fields."
+                    );
+                }
+
+                const fields = fieldsMatch[1]
+                    .split(",")
+                    .map(field => field.trim());
+
+                if (!fields.length || fields.some(field => !field)) {
+                    throw new Error("Invalid fields declaration.");
+                }
+
+                for (const field of fields) {
+                    if (!XQL_DATASETS[dataset].includes(field)) {
+                        throw new Error(
+                            `Unknown field "${field}" in ${dataset}.`
+                        );
+                    }
+                }
+
+                selectedFields = [...new Set(fields)];
+                continue;
+            }
+
+            const sortMatch = line.match(
+                /^sort\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s+(asc|desc))?$/i
+            );
+
+            if (sortMatch) {
+                if (!dataset) {
+                    throw new Error(
+                        "Declare a dataset before sorting."
+                    );
+                }
+
+                sortField = sortMatch[1];
+                sortDirection = (
+                    sortMatch[2] || "desc"
+                ).toUpperCase();
+
+                if (!XQL_DATASETS[dataset].includes(sortField)) {
+                    throw new Error(
+                        `Unknown sort field "${sortField}".`
+                    );
+                }
+
+                continue;
+            }
+
+            const limitMatch = line.match(
+                /^limit\s+(\d+)$/i
+            );
+
+            if (limitMatch) {
+                rowLimit = Number(limitMatch[1]);
+
+                if (rowLimit < 1 || rowLimit > 500) {
+                    throw new Error(
+                        "Limit must be between 1 and 500."
+                    );
+                }
+
+                continue;
+            }
+
+            throw new Error(
+                `Unrecognized query command: ${line}`
+            );
+        }
+
+        if (!dataset) {
+            throw new Error(
+                "Missing dataset. Start with: dataset = alerts"
+            );
+        }
+
+        const fields = selectedFields || XQL_DATASETS[dataset];
+
+        const selectClause = fields.join(", ");
+
+        const whereClause = filters.length
+            ? `WHERE ${filters.join(" AND ")}`
+            : "";
+
+        const orderClause = sortField
+            ? `ORDER BY ${sortField} ${sortDirection}`
+            : "";
+
+        const sql = `
+            SELECT ${selectClause}
+            FROM ${dataset}
+            ${whereClause}
+            ${orderClause}
+            LIMIT ?
+        `;
+
+        const rows = db.prepare(sql).all(
+            ...parameters,
+            rowLimit
+        );
+
+        res.json({
+            success: true,
+            dataset,
+            columns: fields,
+            rows,
+            rowCount: rows.length,
+            limit: rowLimit,
+            executionTime: Number(
+                (performance.now() - startedAt).toFixed(2)
+            )
+        });
+
+    } catch (error) {
+        console.error("XQL query error:", error);
+
+        res.status(400).json({
+            success: false,
+            message: error.message || "Query execution failed."
+        });
+    }
+});
+
 // Start server
 app.listen(PORT, () => {
     console.log(`CyberLab API running on http://localhost:${PORT}`);
