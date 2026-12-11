@@ -1,0 +1,367 @@
+
+.causality-page {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    color: var(--text);
+}
+
+.causality-loading,
+.causality-error {
+    padding: 30px;
+    color: var(--muted);
+}
+
+.causality-error button {
+    margin-top: 12px;
+}
+
+.causality-refresh {
+    padding: 10px 15px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.causality-refresh:hover {
+    border-color: #3984f6;
+}
+
+.causality-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+}
+
+.causality-stat {
+    padding: 19px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.causality-stat span {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.causality-stat strong {
+    font-size: 26px;
+    font-weight: 650;
+}
+
+.causality-stat .critical-value {
+    color: #ef4444;
+}
+
+.causality-filters {
+    padding: 15px;
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr;
+    gap: 12px;
+}
+
+.causality-filters input,
+.causality-filters select {
+    width: 100%;
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg, #0b1220);
+    color: var(--text);
+    outline: none;
+}
+
+.causality-filters input:focus,
+.causality-filters select:focus {
+    border-color: #3984f6;
+}
+
+.causality-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(280px, 0.8fr);
+    gap: 18px;
+    align-items: stretch;
+}
+
+.causality-graph-panel {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.causality-graph-panel > .panel-header,
+.causality-details > .panel-header,
+.causality-timeline-panel > .panel-header {
+    padding: 18px;
+    border-bottom: 1px solid var(--border);
+}
+
+.causality-graph-panel h2,
+.causality-details h2,
+.causality-timeline-panel h2 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.causality-graph-panel .panel-header p,
+.causality-timeline-panel .panel-header p {
+    margin: 5px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.causality-graph {
+    height: 560px;
+    background: #080f1c;
+}
+
+.causality-graph .react-flow__background {
+    background: #080f1c;
+}
+
+.causality-graph .react-flow__controls {
+    background: #111c2d;
+    border: 1px solid var(--border);
+}
+
+.causality-graph .react-flow__controls-button {
+    background: #111c2d;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    fill: var(--text);
+}
+
+.causality-graph .react-flow__minimap {
+    background: #111c2d;
+    border: 1px solid var(--border);
+}
+
+.causality-node {
+    width: 215px;
+    padding: 12px;
+    border: 1px solid var(--node-color);
+    border-left: 3px solid var(--node-color);
+    border-radius: 8px;
+    background: #111c2d;
+    color: #e2e8f0;
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.25);
+}
+
+.causality-node-header {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    color: #94a3b8;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    margin-bottom: 9px;
+}
+
+.causality-node-title {
+    font-size: 12px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.causality-node-host {
+    margin-top: 6px;
+    color: #94a3b8;
+    font-size: 10px;
+}
+
+.causality-node-severity {
+    display: inline-block;
+    margin-top: 9px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.causality-node .react-flow__handle {
+    width: 7px;
+    height: 7px;
+    background: #3984f6;
+    border: 1px solid #dbeafe;
+}
+
+.causality-node-endpoint {
+    border-color: #3984f6;
+    border-left-width: 3px;
+}
+
+.causality-details {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.causality-detail-content {
+    padding: 18px;
+}
+
+.causality-detail-type {
+    color: #60a5fa;
+    font-size: 11px;
+    text-transform: uppercase;
+    font-weight: 700;
+}
+
+.causality-detail-content h3 {
+    margin: 10px 0 20px;
+    font-size: 16px;
+    overflow-wrap: anywhere;
+}
+
+.causality-detail-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.causality-detail-row span {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.causality-detail-row strong {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.causality-detail-extra {
+    margin-top: 20px;
+}
+
+.causality-detail-extra h4 {
+    margin: 0 0 10px;
+    font-size: 12px;
+}
+
+.causality-detail-extra pre {
+    max-height: 250px;
+    overflow: auto;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #080f1c;
+    color: #94a3b8;
+    font-size: 10px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.causality-empty {
+    padding: 30px 15px;
+    color: var(--muted);
+    text-align: center;
+    font-size: 12px;
+}
+
+.causality-timeline {
+    padding: 5px 18px 15px;
+}
+
+.causality-timeline-item {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr) 100px 170px;
+    gap: 13px;
+    align-items: center;
+    padding: 13px 8px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.causality-timeline-item:hover,
+.causality-timeline-item.selected {
+    background: rgba(57, 132, 246, 0.08);
+}
+
+.timeline-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.timeline-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.timeline-main strong {
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.timeline-main span,
+.timeline-time,
+.timeline-severity {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.timeline-severity {
+    text-align: center;
+}
+
+.timeline-time {
+    text-align: right;
+}
+
+@media (max-width: 1100px) {
+    .causality-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .causality-details {
+        min-height: 200px;
+    }
+}
+
+@media (max-width: 800px) {
+    .causality-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .causality-filters {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .causality-timeline-item {
+        grid-template-columns: 10px minmax(0, 1fr) 80px;
+    }
+
+    .timeline-time {
+        display: none;
+    }
+}
+
+@media (max-width: 520px) {
+    .causality-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .causality-graph {
+        height: 450px;
+    }
+
+    .causality-timeline-item {
+        grid-template-columns: 10px minmax(0, 1fr);
+    }
+
+    .timeline-severity {
+        display: none;
+    }
+}

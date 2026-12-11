@@ -1430,6 +1430,370 @@ app.post("/api/network-activity/simulate", (req, res) => {
     }
 });
 
+
+// Get correlated causality data
+app.get("/api/causality", (req, res) => {
+    try {
+        const {
+            endpoint_id,
+            severity,
+            type,
+            search,
+            from,
+            to
+        } = req.query;
+
+        const nodes = [];
+        const edges = [];
+        const endpointNodes = new Map();
+
+        function addEndpoint(endpoint) {
+            if (!endpoint || !endpoint.id) return;
+
+            const nodeId = `endpoint:${endpoint.id}`;
+
+            if (!endpointNodes.has(nodeId)) {
+                endpointNodes.set(nodeId, {
+                    id: nodeId,
+                    type: "endpoint",
+                    label: endpoint.hostname,
+                    hostname: endpoint.hostname,
+                    ip_address: endpoint.ip_address,
+                    status: endpoint.status,
+                    severity: "Informational"
+                });
+            }
+
+            return nodeId;
+        }
+
+        function matches(record) {
+            if (endpoint_id && record.endpoint_id !== endpoint_id) {
+                return false;
+            }
+
+            if (severity && record.severity !== severity) {
+                return false;
+            }
+
+            if (from && record.timestamp < from) {
+                return false;
+            }
+
+            if (to && record.timestamp > to) {
+                return false;
+            }
+
+            if (search) {
+                const searchable = [
+                    record.label,
+                    record.summary,
+                    record.hostname,
+                    record.source_ip,
+                    record.destination_ip,
+                    record.process_name,
+                    record.domain
+                ].filter(Boolean).join(" ").toLowerCase();
+
+                if (!searchable.includes(search.toLowerCase())) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        const endpoints = db.prepare(`
+            SELECT id, hostname, ip_address, status
+            FROM endpoints
+            ORDER BY hostname ASC
+        `).all();
+
+        const endpointMap = new Map(
+            endpoints.map(endpoint => [endpoint.id, endpoint])
+        );
+
+        // Telemetry events
+        if (!type || type === "telemetry") {
+            const telemetry = db.prepare(`
+                SELECT
+                    t.*,
+                    e.hostname,
+                    e.ip_address
+                FROM telemetry_events t
+                LEFT JOIN endpoints e ON t.endpoint_id = e.id
+                ORDER BY t.event_time DESC
+                LIMIT 500
+            `).all();
+
+            telemetry.forEach(event => {
+                let eventData = {};
+
+                try {
+                    eventData = JSON.parse(event.event_data || "{}");
+                } catch {
+                    eventData = { raw: event.event_data };
+                }
+
+                const record = {
+                    id: `telemetry:${event.id}`,
+                    type: "telemetry",
+                    label: event.event_type,
+                    summary: event.category,
+                    timestamp: event.event_time,
+                    severity: event.severity,
+                    endpoint_id: event.endpoint_id,
+                    hostname: event.hostname,
+                    details: eventData
+                };
+
+                if (!matches(record)) return;
+
+                nodes.push(record);
+
+                const endpointNodeId = addEndpoint(
+                    endpointMap.get(event.endpoint_id)
+                );
+
+                if (endpointNodeId) {
+                    edges.push({
+                        id: `${endpointNodeId}->${record.id}`,
+                        source: endpointNodeId,
+                        target: record.id,
+                        relationship: "generated"
+                    });
+                }
+            });
+        }
+
+        // Network connections
+        if (!type || type === "network") {
+            const connections = db.prepare(`
+                SELECT
+                    n.*,
+                    e.hostname,
+                    e.ip_address
+                FROM network_connections n
+                LEFT JOIN endpoints e ON n.endpoint_id = e.id
+                ORDER BY n.event_time DESC
+                LIMIT 500
+            `).all();
+
+            connections.forEach(connection => {
+                const record = {
+                    id: `network:${connection.id}`,
+                    type: "network",
+                    label: `${connection.source_ip} → ${connection.destination_ip}`,
+                    summary: `${connection.protocol} / ${connection.action}`,
+                    timestamp: connection.event_time,
+                    severity: connection.severity,
+                    endpoint_id: connection.endpoint_id,
+                    hostname: connection.hostname,
+                    source_ip: connection.source_ip,
+                    destination_ip: connection.destination_ip,
+                    process_name: connection.process_name,
+                    domain: connection.domain,
+                    details: {
+                        source_port: connection.source_port,
+                        destination_port: connection.destination_port,
+                        protocol: connection.protocol,
+                        direction: connection.direction,
+                        action: connection.action,
+                        bytes_sent: connection.bytes_sent,
+                        bytes_received: connection.bytes_received,
+                        domain: connection.domain,
+                        process_name: connection.process_name
+                    }
+                };
+
+                if (!matches(record)) return;
+
+                nodes.push(record);
+
+                const endpointNodeId = addEndpoint(
+                    endpointMap.get(connection.endpoint_id)
+                );
+
+                if (endpointNodeId) {
+                    edges.push({
+                        id: `${endpointNodeId}->${record.id}`,
+                        source: endpointNodeId,
+                        target: record.id,
+                        relationship: "communicated"
+                    });
+                }
+            });
+        }
+
+        // Alerts
+        if (!type || type === "alert") {
+            const alerts = db.prepare(`
+                SELECT
+                    a.*,
+                    e.hostname
+                FROM alerts a
+                LEFT JOIN endpoints e ON a.endpoint_id = e.id
+                ORDER BY a.detected_at DESC
+                LIMIT 500
+            `).all();
+
+            alerts.forEach(alert => {
+                const record = {
+                    id: `alert:${alert.id}`,
+                    type: "alert",
+                    label: alert.title,
+                    summary: alert.category,
+                    timestamp: alert.detected_at,
+                    severity: alert.severity,
+                    endpoint_id: alert.endpoint_id,
+                    hostname: alert.hostname,
+                    details: {
+                        description: alert.description,
+                        status: alert.status,
+                        technique: alert.technique,
+                        assigned_analyst: alert.assigned_analyst
+                    }
+                };
+
+                if (!matches(record)) return;
+
+                nodes.push(record);
+
+                const endpointNodeId = addEndpoint(
+                    endpointMap.get(alert.endpoint_id)
+                );
+
+                if (endpointNodeId) {
+                    edges.push({
+                        id: `${endpointNodeId}->${record.id}`,
+                        source: endpointNodeId,
+                        target: record.id,
+                        relationship: "triggered"
+                    });
+                }
+
+                // This relationship is backed by the actual foreign key.
+                if (alert.telemetry_event_id !== null) {
+                    const telemetryNodeId =
+                        `telemetry:${alert.telemetry_event_id}`;
+
+                    if (nodes.some(node => node.id === telemetryNodeId)) {
+                        edges.push({
+                            id: `${telemetryNodeId}->${record.id}`,
+                            source: telemetryNodeId,
+                            target: record.id,
+                            relationship: "detected as"
+                        });
+                    }
+                }
+            });
+        }
+
+        // Incidents associated with endpoints by hostname
+        if (!type || type === "incident") {
+            const incidents = db.prepare(`
+                SELECT
+                    i.*,
+                    e.id AS endpoint_id,
+                    e.hostname
+                FROM incidents i
+                LEFT JOIN endpoints e
+                    ON LOWER(i.host) = LOWER(e.hostname)
+                ORDER BY i.created_at DESC
+                LIMIT 500
+            `).all();
+
+            incidents.forEach(incident => {
+                const record = {
+                    id: `incident:${incident.id}`,
+                    type: "incident",
+                    label: incident.name,
+                    summary: incident.technique,
+                    timestamp: incident.created_at,
+                    severity: incident.severity,
+                    endpoint_id: incident.endpoint_id,
+                    hostname: incident.hostname || incident.host,
+                    details: {
+                        status: incident.status,
+                        username: incident.username,
+                        assigned_analyst: incident.assigned_analyst,
+                        verdict: incident.verdict,
+                        verdict_reason: incident.verdict_reason
+                    }
+                };
+
+                if (!matches(record)) return;
+
+                nodes.push(record);
+
+                const endpointNodeId = addEndpoint(
+                    endpointMap.get(incident.endpoint_id)
+                );
+
+                if (endpointNodeId) {
+                    edges.push({
+                        id: `${endpointNodeId}->${record.id}`,
+                        source: endpointNodeId,
+                        target: record.id,
+                        relationship: "investigated as"
+                    });
+                }
+            });
+        }
+
+        nodes.push(...endpointNodes.values());
+
+        // Sort all activity chronologically
+        nodes.sort((a, b) => {
+            if (a.type === "endpoint") return -1;
+            if (b.type === "endpoint") return 1;
+
+            return new Date(b.timestamp) - new Date(a.timestamp);
+        });
+
+        const activityNodes = nodes.filter(
+            node => node.type !== "endpoint"
+        );
+
+        const stats = {
+            totalNodes: activityNodes.length,
+            totalRelationships: edges.length,
+            endpoints: endpointNodes.size,
+            telemetryEvents: activityNodes.filter(
+                node => node.type === "telemetry"
+            ).length,
+            networkConnections: activityNodes.filter(
+                node => node.type === "network"
+            ).length,
+            alerts: activityNodes.filter(
+                node => node.type === "alert"
+            ).length,
+            incidents: activityNodes.filter(
+                node => node.type === "incident"
+            ).length,
+            criticalEvents: activityNodes.filter(
+                node => node.severity === "Critical"
+            ).length
+        };
+
+        res.json({
+            success: true,
+            stats,
+            nodes,
+            edges,
+            endpoints
+        });
+
+    } catch (error) {
+        console.error("Causality API error:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to retrieve causality data."
+        });
+    }
+});
+
 // Start server
 app.listen(PORT, () => {
     console.log(`CyberLab API running on http://localhost:${PORT}`);
