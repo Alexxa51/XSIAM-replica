@@ -237,6 +237,17 @@ if (!telemetryColumns.some(column => column.name === "event_data")) {
     `);
 }
 
+// Add source to existing telemetry_events tables
+const telemetrySourceColumns = db.prepare(
+  "PRAGMA table_info(telemetry_events)"
+).all();
+
+if (!telemetrySourceColumns.some(column => column.name === "source")) {
+  db.exec(`
+        ALTER TABLE telemetry_events
+        ADD COLUMN source TEXT NOT NULL DEFAULT 'CyberLab Simulator'
+    `);
+}
 
 console.log("CyberLab database initialized.");
 

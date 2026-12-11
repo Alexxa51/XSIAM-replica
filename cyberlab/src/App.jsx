@@ -11,6 +11,7 @@ import Alerts from "./pages/Alerts";
 import NetworkActivity from "./pages/NetworkActivity";
 import Causality from "./pages/Causality";
 import XQLExplorer from "./pages/XQLExplorer";
+import ThreatHunting from "./pages/ThreatHunting";
 
 import "./index.css";
 
@@ -71,6 +72,9 @@ export default function App() {
           {activePage === "XQL Explorer" && (
             <XQLExplorer />
           )}
+          {activePage === "Threat Hunting" && (
+            <ThreatHunting />
+          )}
 
           {activePage !== "Overview" &&
             activePage !== "Incidents" &&
@@ -79,6 +83,7 @@ export default function App() {
             activePage !== "Network Activity" &&
             activePage !== "Causality" &&
             activePage !== "XQL Explorer" &&
+            activePage !== "Threat Hunting" &&
             activePage !== "Incident Details" && (
               <div className="placeholder-page">
                 <span className="eyebrow">CYBERLAB MODULE</span>
