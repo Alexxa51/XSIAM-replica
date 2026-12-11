@@ -2118,6 +2118,427 @@ app.post("/api/xql/query", (req, res) => {
     }
 });
 
+
+// ==========================================
+// PLAYBOOKS API
+// ==========================================
+
+// Get all playbooks with their steps and execution counts
+app.get("/api/playbooks", (req, res) => {
+    try {
+        const playbooks = db.prepare(`
+            SELECT
+                p.*,
+                COUNT(DISTINCT s.id) AS step_count,
+                COUNT(DISTINCT x.id) AS execution_count
+            FROM playbooks p
+            LEFT JOIN playbook_steps s
+                ON p.id = s.playbook_id
+            LEFT JOIN playbook_executions x
+                ON p.id = x.playbook_id
+            GROUP BY p.id
+            ORDER BY p.created_at ASC, p.id ASC
+        `).all();
+
+        const getSteps = db.prepare(`
+            SELECT *
+            FROM playbook_steps
+            WHERE playbook_id = ?
+            ORDER BY step_order ASC
+        `);
+
+        const result = playbooks.map(playbook => ({
+            ...playbook,
+            enabled: Boolean(playbook.enabled),
+            steps: getSteps.all(playbook.id)
+        }));
+
+        res.json({
+            success: true,
+            count: result.length,
+            playbooks: result
+        });
+    } catch (error) {
+        console.error("Error fetching playbooks:", error);
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch playbooks."
+        });
+    }
+});
+
+// Get available test events
+app.get("/api/playbooks/test-events", (req, res) => {
+    try {
+        const events = db.prepare(`
+            SELECT
+                id,
+                title,
+                event_type,
+                severity,
+                endpoint_id,
+                description,
+                event_data,
+                created_at
+            FROM playbook_test_events
+            ORDER BY id ASC
+        `).all();
+
+        const parsedEvents = events.map(event => {
+            let eventData = {};
+
+            try {
+                eventData = JSON.parse(event.event_data || "{}");
+            } catch {
+                eventData = {};
+            }
+
+            return {
+                ...event,
+                event_data: eventData
+            };
+        });
+
+        res.json({
+            success: true,
+            count: parsedEvents.length,
+            events: parsedEvents
+        });
+    } catch (error) {
+        console.error("Error fetching playbook test events:", error);
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch test events."
+        });
+    }
+});
+
+// Enable or disable a playbook
+app.patch("/api/playbooks/:id/status", (req, res) => {
+    try {
+        const { id } = req.params;
+        const { enabled } = req.body;
+
+        if (typeof enabled !== "boolean") {
+            return res.status(400).json({
+                success: false,
+                message: "Enabled must be true or false."
+            });
+        }
+
+        const playbook = db.prepare(`
+            SELECT id FROM playbooks WHERE id = ?
+        `).get(id);
+
+        if (!playbook) {
+            return res.status(404).json({
+                success: false,
+                message: "Playbook not found."
+            });
+        }
+
+        db.prepare(`
+            UPDATE playbooks
+            SET enabled = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        `).run(enabled ? 1 : 0, id);
+
+        const updatedPlaybook = db.prepare(`
+            SELECT * FROM playbooks WHERE id = ?
+        `).get(id);
+
+        res.json({
+            success: true,
+            message: `Playbook ${enabled ? "enabled" : "disabled"} successfully.`,
+            playbook: {
+                ...updatedPlaybook,
+                enabled: Boolean(updatedPlaybook.enabled)
+            }
+        });
+    } catch (error) {
+        console.error("Error updating playbook status:", error);
+        res.status(500).json({
+            success: false,
+            message: "Failed to update playbook status."
+        });
+    }
+});
+
+// Execute a playbook against a test event or manually
+app.post("/api/playbooks/:id/execute", (req, res) => {
+    try {
+        const { id } = req.params;
+        const { event_id = null, initiated_by = "Security Analyst" } = req.body;
+
+        const playbook = db.prepare(`
+            SELECT * FROM playbooks WHERE id = ?
+        `).get(id);
+
+        if (!playbook) {
+            return res.status(404).json({
+                success: false,
+                message: "Playbook not found."
+            });
+        }
+
+        if (!playbook.enabled) {
+            return res.status(400).json({
+                success: false,
+                message: "This playbook is disabled."
+            });
+        }
+
+        let testEvent = null;
+
+        if (event_id) {
+            testEvent = db.prepare(`
+                SELECT * FROM playbook_test_events WHERE id = ?
+            `).get(event_id);
+
+            if (!testEvent) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Test event not found."
+                });
+            }
+
+            if (testEvent.event_type !== playbook.trigger_type) {
+                return res.status(400).json({
+                    success: false,
+                    message: "This event does not match the playbook trigger."
+                });
+            }
+        }
+
+        const steps = db.prepare(`
+            SELECT *
+            FROM playbook_steps
+            WHERE playbook_id = ?
+            ORDER BY step_order ASC
+        `).all(id);
+
+        if (!steps.length) {
+            return res.status(400).json({
+                success: false,
+                message: "This playbook has no configured steps."
+            });
+        }
+
+        const executionId =
+            `PEX-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+
+        const startedAt = new Date();
+        const completedAt = new Date(
+            startedAt.getTime() + steps.length * 120
+        );
+
+        const simulatedResults = {
+            collect_endpoint: "Endpoint information collected (simulated).",
+            collect_process: "Process execution context collected (simulated).",
+            assign_analyst: "Analyst assignment recorded (simulated).",
+            create_note: "Investigation note recorded (simulated).",
+            enrich_detection: "Detection context enriched (simulated).",
+            collect_evidence: "Evidence collection completed (simulated).",
+            simulate_isolation: "Endpoint isolation simulated. No endpoint state was changed.",
+            review_authentication: "Authentication activity reviewed (simulated).",
+            identify_account: "Account details identified (simulated).",
+            escalate_alert: "Alert escalation recorded (simulated).",
+            inspect_connection: "Network connection inspected (simulated).",
+            review_destination: "Destination review completed (simulated).",
+            simulate_block: "Network blocking simulated. No firewall rules were changed.",
+            validate_severity: "Alert severity validated (simulated).",
+            create_incident: "Incident creation simulated. No real incident was created.",
+            notify_soc: "SOC notification recorded (simulated).",
+            analyze_transfer: "Transfer volume analyzed (simulated).",
+            inspect_destination: "Destination details inspected (simulated)."
+        };
+
+        const saveExecution = db.transaction(() => {
+            db.prepare(`
+                INSERT INTO playbook_executions (
+                    id,
+                    playbook_id,
+                    trigger_source,
+                    trigger_reference,
+                    status,
+                    initiated_by,
+                    summary,
+                    started_at,
+                    completed_at,
+                    duration_ms
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `).run(
+                executionId,
+                id,
+                testEvent ? "Test Event" : "Manual",
+                testEvent ? testEvent.id : null,
+                "Completed",
+                initiated_by,
+                `Successfully executed ${steps.length} simulated actions.`,
+                startedAt.toISOString(),
+                completedAt.toISOString(),
+                steps.length * 120
+            );
+
+            const insertStep = db.prepare(`
+                INSERT INTO playbook_execution_steps (
+                    execution_id,
+                    step_order,
+                    step_name,
+                    action_type,
+                    status,
+                    result,
+                    started_at,
+                    completed_at,
+                    duration_ms
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `);
+
+            steps.forEach((step, index) => {
+                const stepStart = new Date(
+                    startedAt.getTime() + index * 120
+                );
+
+                const stepEnd = new Date(
+                    stepStart.getTime() + 120
+                );
+
+                insertStep.run(
+                    executionId,
+                    step.step_order,
+                    step.name,
+                    step.action_type,
+                    "Completed",
+                    simulatedResults[step.action_type] ||
+                        "Action completed (simulated).",
+                    stepStart.toISOString(),
+                    stepEnd.toISOString(),
+                    120
+                );
+            });
+        });
+
+        saveExecution();
+
+        const execution = db.prepare(`
+            SELECT *
+            FROM playbook_executions
+            WHERE id = ?
+        `).get(executionId);
+
+        const executionSteps = db.prepare(`
+            SELECT *
+            FROM playbook_execution_steps
+            WHERE execution_id = ?
+            ORDER BY step_order ASC
+        `).all(executionId);
+
+        res.status(201).json({
+            success: true,
+            message: "Playbook executed successfully.",
+            execution: {
+                ...execution,
+                steps: executionSteps
+            }
+        });
+    } catch (error) {
+        console.error("Playbook execution error:", error);
+        res.status(500).json({
+            success: false,
+            message: "Failed to execute playbook."
+        });
+    }
+});
+
+// Get execution history
+app.get("/api/playbooks/executions", (req, res) => {
+    try {
+        const { playbook_id } = req.query;
+
+        let executions;
+
+        if (playbook_id) {
+            executions = db.prepare(`
+                SELECT
+                    x.*,
+                    p.name AS playbook_name,
+                    p.category
+                FROM playbook_executions x
+                JOIN playbooks p ON x.playbook_id = p.id
+                WHERE x.playbook_id = ?
+                ORDER BY x.created_at DESC
+            `).all(playbook_id);
+        } else {
+            executions = db.prepare(`
+                SELECT
+                    x.*,
+                    p.name AS playbook_name,
+                    p.category
+                FROM playbook_executions x
+                JOIN playbooks p ON x.playbook_id = p.id
+                ORDER BY x.created_at DESC
+            `).all();
+        }
+
+        res.json({
+            success: true,
+            count: executions.length,
+            executions
+        });
+    } catch (error) {
+        console.error("Error fetching playbook executions:", error);
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch execution history."
+        });
+    }
+});
+
+// Get one execution with all its step results
+app.get("/api/playbooks/executions/:id", (req, res) => {
+    try {
+        const execution = db.prepare(`
+            SELECT
+                x.*,
+                p.name AS playbook_name,
+                p.category
+            FROM playbook_executions x
+            JOIN playbooks p ON x.playbook_id = p.id
+            WHERE x.id = ?
+        `).get(req.params.id);
+
+        if (!execution) {
+            return res.status(404).json({
+                success: false,
+                message: "Execution not found."
+            });
+        }
+
+        const steps = db.prepare(`
+            SELECT *
+            FROM playbook_execution_steps
+            WHERE execution_id = ?
+            ORDER BY step_order ASC
+        `).all(execution.id);
+
+        res.json({
+            success: true,
+            execution: {
+                ...execution,
+                steps
+            }
+        });
+    } catch (error) {
+        console.error("Error fetching playbook execution:", error);
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch execution details."
+        });
+    }
+});
+
 // Start server
 app.listen(PORT, () => {
     console.log(`CyberLab API running on http://localhost:${PORT}`);
