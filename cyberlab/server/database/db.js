@@ -87,6 +87,60 @@ REFERENCES endpoints(id)
 ON DELETE SET NULL
 );
 
+
+CREATE TABLE IF NOT EXISTS alerts (
+
+    id TEXT PRIMARY KEY,
+
+    title TEXT NOT NULL,
+
+    description TEXT,
+
+    category TEXT NOT NULL,
+
+    severity TEXT NOT NULL
+    CHECK (severity IN ('Critical', 'High', 'Medium', 'Low', 'Informational')),
+
+    status TEXT NOT NULL DEFAULT 'New'
+    CHECK (status IN ('New', 'In Progress', 'Resolved')),
+
+    source TEXT NOT NULL DEFAULT 'CyberLab Detection Engine',
+
+    endpoint_id TEXT,
+
+    telemetry_event_id INTEGER,
+
+    technique TEXT,
+
+    assigned_analyst TEXT DEFAULT 'Unassigned',
+
+    detected_at TEXT NOT NULL,
+
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+    resolved_at TEXT,
+
+    FOREIGN KEY (endpoint_id)
+    REFERENCES endpoints(id)
+    ON DELETE SET NULL,
+
+    FOREIGN KEY (telemetry_event_id)
+    REFERENCES telemetry_events(id)
+    ON DELETE SET NULL
+
+);
+
+CREATE INDEX IF NOT EXISTS idx_alerts_severity
+ON alerts(severity);
+
+CREATE INDEX IF NOT EXISTS idx_alerts_status
+ON alerts(status);
+
+CREATE INDEX IF NOT EXISTS idx_alerts_detected_at
+ON alerts(detected_at);
+
 CREATE INDEX IF NOT EXISTS idx_telemetry_endpoint
 ON telemetry_events(endpoint_id);
 

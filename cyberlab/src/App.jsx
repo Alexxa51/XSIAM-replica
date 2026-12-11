@@ -7,6 +7,7 @@ import Dashboard from "./pages/Dashboard";
 import Incidents from "./pages/Incidents";
 import IncidentDetails from "./pages/IncidentDetails";
 import Endpoints from "./pages/Endpoints";
+import Alerts from "./pages/Alerts";
 
 import "./index.css";
 
@@ -55,9 +56,14 @@ export default function App() {
             <Endpoints />
           )}
 
+          {activePage === "Alerts" && (
+            <Alerts />
+          )}
+
           {activePage !== "Overview" &&
             activePage !== "Incidents" &&
             activePage !== "Endpoints" &&
+            activePage !== "Alerts" &&
             activePage !== "Incident Details" && (
               <div className="placeholder-page">
                 <span className="eyebrow">CYBERLAB MODULE</span>

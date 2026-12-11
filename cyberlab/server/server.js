@@ -599,6 +599,276 @@ app.patch("/api/incidents/:id/verdict", (req, res) => {
     }
 });
 
+
+// Get all alerts
+app.get("/api/alerts", (req, res) => {
+    try {
+        const alerts = db.prepare(`
+            SELECT *
+            FROM alerts
+            ORDER BY detected_at DESC
+        `).all();
+
+        res.json({
+            success: true,
+            count: alerts.length,
+            alerts,
+        });
+
+    } catch (error) {
+        console.error("Error fetching alerts:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch alerts.",
+        });
+    }
+});
+
+
+// Get a single alert by ID
+app.get("/api/alerts/:id", (req, res) => {
+    try {
+        const alert = db.prepare(`
+            SELECT *
+            FROM alerts
+            WHERE id = ?
+        `).get(req.params.id);
+
+        if (!alert) {
+            return res.status(404).json({
+                success: false,
+                message: "Alert not found.",
+            });
+        }
+
+        res.json({
+            success: true,
+            alert,
+        });
+
+    } catch (error) {
+        console.error("Error fetching alert:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch alert.",
+        });
+    }
+});
+
+
+// Create a new alert
+app.post("/api/alerts", (req, res) => {
+    try {
+        const {
+            title,
+            description,
+            category,
+            severity,
+            status = "New",
+            source = "CyberLab Detection Engine",
+            endpoint_id = null,
+            telemetry_event_id = null,
+            technique = null,
+            assigned_analyst = "Unassigned",
+            detected_at = new Date().toISOString(),
+        } = req.body;
+
+        const allowedSeverities = [
+            "Critical",
+            "High",
+            "Medium",
+            "Low",
+            "Informational",
+        ];
+
+        if (!title || !category || !severity) {
+            return res.status(400).json({
+                success: false,
+                message: "Title, category, and severity are required.",
+            });
+        }
+
+        if (!allowedSeverities.includes(severity)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid alert severity.",
+            });
+        }
+
+        const year = new Date().getFullYear();
+
+        const lastAlert = db.prepare(`
+            SELECT MAX(CAST(SUBSTR(id, 10) AS INTEGER)) AS lastNumber
+            FROM alerts
+            WHERE id LIKE ?
+        `).get(`ALT-${year}-%`);
+
+        const nextNumber = (lastAlert.lastNumber || 0) + 1;
+        const id = `ALT-${year}-${String(nextNumber).padStart(3, "0")}`;
+
+        db.prepare(`
+            INSERT INTO alerts (
+                id,
+                title,
+                description,
+                category,
+                severity,
+                status,
+                source,
+                endpoint_id,
+                telemetry_event_id,
+                technique,
+                assigned_analyst,
+                detected_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+            id,
+            title,
+            description,
+            category,
+            severity,
+            status,
+            source,
+            endpoint_id,
+            telemetry_event_id,
+            technique,
+            assigned_analyst,
+            detected_at
+        );
+
+        const alert = db.prepare(`
+            SELECT * FROM alerts WHERE id = ?
+        `).get(id);
+
+        res.status(201).json({
+            success: true,
+            message: "Alert created successfully.",
+            alert,
+        });
+
+    } catch (error) {
+        console.error("Error creating alert:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to create alert.",
+        });
+    }
+});
+
+
+// Update alert status
+app.patch("/api/alerts/:id/status", (req, res) => {
+    try {
+        const { status } = req.body;
+
+        const allowedStatuses = [
+            "New",
+            "In Progress",
+            "Resolved",
+        ];
+
+        if (!allowedStatuses.includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid alert status.",
+            });
+        }
+
+        const result = db.prepare(`
+            UPDATE alerts
+            SET
+                status = ?,
+                updated_at = CURRENT_TIMESTAMP,
+                resolved_at = CASE
+                    WHEN ? = 'Resolved' THEN CURRENT_TIMESTAMP
+                    ELSE NULL
+                END
+            WHERE id = ?
+        `).run(status, status, req.params.id);
+
+        if (result.changes === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Alert not found.",
+            });
+        }
+
+        const alert = db.prepare(`
+            SELECT * FROM alerts WHERE id = ?
+        `).get(req.params.id);
+
+        res.json({
+            success: true,
+            message: "Alert status updated successfully.",
+            alert,
+        });
+
+    } catch (error) {
+        console.error("Error updating alert status:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to update alert status.",
+        });
+    }
+});
+
+
+// Assign alert to an analyst
+app.patch("/api/alerts/:id/assign", (req, res) => {
+    try {
+        const { assigned_analyst } = req.body;
+
+        if (
+            typeof assigned_analyst !== "string" ||
+            !assigned_analyst.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "A valid analyst name is required.",
+            });
+        }
+
+        const result = db.prepare(`
+            UPDATE alerts
+            SET
+                assigned_analyst = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        `).run(assigned_analyst.trim(), req.params.id);
+
+        if (result.changes === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Alert not found.",
+            });
+        }
+
+        const alert = db.prepare(`
+            SELECT * FROM alerts WHERE id = ?
+        `).get(req.params.id);
+
+        res.json({
+            success: true,
+            message: "Analyst assigned successfully.",
+            alert,
+        });
+
+    } catch (error) {
+        console.error("Error assigning alert:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to assign analyst.",
+        });
+    }
+});
+
+
 // Start server
 app.listen(PORT, () => {
     console.log(`CyberLab API running on http://localhost:${PORT}`);
